@@ -31,7 +31,7 @@ setuptools.setup(
     version="0.6.0",
     install_requires=[
         'onnxruntime>=1.10.0,<2',
-        'ai-edge-litert>=2.0.2,<3; platform_system == "Linux" or platform_system == "Darwin"',
+        # 'ai-edge-litert>=2.0.2,<3; platform_system == "Linux" or platform_system == "Darwin"',  # 暂时注释：该包在 PyPI 不可用，使用 onnx 推理框架
         'speexdsp-ns>=0.1.2,<1; platform_system == "Linux"',
         'tqdm>=4.0,<5.0',
         'scipy>=1.3,<2',

@@ -68,7 +68,6 @@ parser.add_argument(
     default=False,
     required=False
 )
-parser=argparse.ArgumentParser()
 parser.add_argument(
     "--chunk_size",
     help="How much audio (in number of 16khz samples) to predict on at once",
@@ -109,11 +108,26 @@ mic_stream = audio.open(format=FORMAT, channels=CHANNELS, rate=RATE, input=True,
 
 # Load pre-trained openwakeword models
 if args.model_path:
-    model_paths = openwakeword.get_pretrained_model_paths()
+    model_paths = openwakeword.get_pretrained_model_paths(inference_framework=args.inference_framework)
+    model_path = None
+
+    # Prefer model matching the inference framework
     for path in model_paths:
         if args.model_path in path:
-            model_path = path
-            
+            if args.inference_framework == 'onnx' and path.endswith('.onnx'):
+                model_path = path
+                break
+            elif args.inference_framework == 'tflite' and path.endswith('.tflite'):
+                model_path = path
+                break
+
+    # Fallback to any matching model
+    if not model_path:
+        for path in model_paths:
+            if args.model_path in path:
+                model_path = path
+                break
+
     if model_path:
         owwModel = Model(
             wakeword_models=[model_path],
@@ -149,7 +163,14 @@ if __name__ == "__main__":
     print("\n\nListening for wakewords...\n")
     while True:
         # Get audio
-        mic_audio = np.frombuffer(mic_stream.read(CHUNK), dtype=np.int16)
+        try:
+            mic_audio = np.frombuffer(mic_stream.read(CHUNK, exception_on_overflow=False), dtype=np.int16)
+        except OSError as e:
+            if e.errno == -9981:  # Input overflowed
+                print("Warning: Audio buffer overflow, skipping frame")
+                continue
+            else:
+                raise
 
         # Feed to openWakeWord model
         prediction = owwModel.predict(mic_audio)

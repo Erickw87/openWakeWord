@@ -142,3 +142,24 @@ examples/
 
 # archive files
 archive/
+
+# 之前自训练等的文件
+ACAV100M_DOWNLOAD_GUIDE.md
+INSTALLATION_NOTES.md
+MACOS_TRAINING_FIXES.md
+TRAINING_READY_SUMMARY.md
+TRAINING_SETUP_GUIDE.md
+background_clips/
+download_acav100m.py
+generate_sample_background.py
+libespeak-ng.so.1
+mit_rirs/
+my_custom_model/
+openwakeword/resources/
+openwakeword_features_ACAV100M_2000_hrs_16bit.npy
+piper-sample-generator/
+setup_training_resources.py
+setup_training_resources.sh
+train.sh
+validation_set_features.npy
+verify_training_resources.py
