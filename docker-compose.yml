@@ -1,0 +1,25 @@
+version: '3.8'
+
+services:
+  openwakeword:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: openwakeword:latest
+    container_name: openwakeword
+    volumes:
+      # Mount local directories for models and data persistence
+      - ./models:/app/models
+      - ./data:/app/data
+      # Mount notebooks for training
+      - ./notebooks:/app/notebooks
+    ports:
+      # Jupyter Notebook port
+      - "8888:8888"
+    environment:
+      - PYTHONUNBUFFERED=1
+    # Keep container running for interactive use
+    stdin_open: true
+    tty: true
+    # Override default command to keep container alive
+    command: tail -f /dev/null
