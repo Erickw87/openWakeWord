@@ -1,0 +1,96 @@
+## 用于与 `train.py` 一起使用的配置文件，用于创建自定义唤醒词/短语模型
+
+# 模型的名称（将在创建目录和保存最终的 .onnx 和 .tflite 文件时使用）
+model_name: "erick"
+
+# 模型要检测的目标词/短语。添加多个唯一的词/短语仍然只会训练一个二元检测模型，
+# 但它会在提供的任何一个词/短语上激活。
+target_phrase:
+  - "erick"
+
+# 你*不*希望模型激活的特定短语，这些短语不包括通过音素重叠自动生成的那些
+# 如果你在实践中注意到某些词或短语存在问题，这可以是减少误报的好方法
+custom_negative_phrases: []
+
+# 为训练生成的正样本总数（建议至少 20,000 个，通常 100,000+ 个最佳）
+n_samples: 50000
+
+# 为验证和模型训练的早停生成的正样本总数
+n_samples_val: 2000
+
+# 在生成合成训练数据时使用 Piper TTS 的批次大小
+tts_batch_size: 50
+
+# 在训练前对生成的片段进行数据增强时使用的批次大小
+# 建议不要太大，以确保增强中有足够的多样性
+augmentation_batch_size: 16
+
+# piper-sample-generator 仓库分支的路径，用于 TTS (https://github.com/dscripka/piper-sample-generator)
+piper_sample_generator_path: "./piper-sample-generator"
+
+# 生成的合成片段、openwakeword 特征和训练模型的输出目录
+# 将自动为正负样本的训练和测试片段创建子目录
+output_dir: "./my_custom_model"
+
+# 包含房间脉冲响应录音的目录
+rir_paths:
+  - "./mit_rirs"
+
+# 包含要与训练数据混合的背景音频文件的目录
+background_paths:
+  - "./background_clips"
+
+# 上述背景音频片段的复制率（1 或更高）。可以作为一种方式来过采样
+# 与给定部署环境更相关的特定类型的背景噪声。值按照上述 background_paths 列表的顺序应用。
+# 仅在上述提供多个目录时有用。
+background_paths_duplication_rate:
+  - 1
+
+# 用于误报验证数据的预计算 openwakeword 特征的位置
+# 如果你没有部署环境验证数据，这里有一个很好的通用数据集，
+# 合理混合了约 11 小时的语音、噪音和音乐：https://huggingface.co/datasets/davidscripka/openwakeword_features
+false_positive_validation_data_path: "./validation_set_features.npy"
+
+# 对生成的训练数据应用增强的次数
+# 大于 1 的值会重用每个生成那么多次，尽管使用相同的原始合成生成，
+# 但由于增强固有的随机性，会为训练产生总体上唯一的片段。
+# 这可以是一种有用的方式来增加模型的鲁棒性，而无需生成极大量的合成示例。
+augmentation_rounds: 1
+
+# 正负数据的预计算 openwakeword 特征的路径。每个文件必须是保存的
+# .npy 数组（有关如何创建这些文件的详细信息，请参阅手动训练新模型的示例笔记本）。
+# 文件数量没有限制，但随着更多数据需要从磁盘读取，训练速度会降低。
+# 此外，有一个自定义数据加载器使用内存映射加载数据，因此文件的总大小
+# 不受可用系统内存量的限制（尽管这将导致训练吞吐量降低，
+# 具体取决于底层存储设备的速度）。建议使用快速的 NVME SSD 以获得最佳性能。
+
+feature_data_files:
+  "ACAV100M_sample": "./openwakeword_features_ACAV100M_2000_hrs_16bit.npy"
+
+# 定义每个批次中来自每个数据文件的示例数量。请注意，这里的键名必须
+# 与上面 `feature_data_files` 字典中定义的键名相对应（除了 `positive` 和
+# `adversarial_negative` 键，它们是自动定义的）。每个键的值的总和
+# 定义了训练的总批次大小。初步测试表明，批次大小为 1024-4096 在实践中效果很好。
+
+batch_n_per_class:
+  "ACAV100M_sample": 512 # 1024
+  "adversarial_negative": 50
+  "positive": 100 # 50
+
+# 定义要训练的 openwakeword 模型的类型和大小。增加层大小
+# 可能会产生更强大的模型，但代价是推理速度降低。默认值 (32)
+# 在实践中似乎对大多数唤醒词/短语都很有效。
+
+model_type: "dnn"
+layer_size: 32
+
+# 定义训练参数。下面的值是大多数应用程序的推荐默认值，
+# 但独特的部署环境可能需要测试以确定哪些值最合适。
+
+# 训练模型的最大步数
+steps: 50000
+
+# 每小时的最大负权重和目标误报数，用于控制自动训练过程
+# 可能无法达到目标误报率，可能需要调整最大负权重
+max_negative_weight: 150 # 1500
+target_false_positives_per_hour: 2 # 0.2

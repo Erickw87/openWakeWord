@@ -163,3 +163,5 @@ setup_training_resources.sh
 train.sh
 validation_set_features.npy
 verify_training_resources.py
+
+**/test/*
