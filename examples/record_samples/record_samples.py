@@ -35,11 +35,30 @@ from datetime import datetime
 
 
 def countdown(seconds, message=""):
-    """Display a countdown timer."""
-    for i in range(seconds, 0, -1):
-        sys.stdout.write(f"\r{message}{i} 秒...")
+    """
+    Display a countdown timer with millisecond precision.
+
+    Args:
+        seconds (float): Countdown duration in seconds (支持小数，如 0.5 = 500ms)
+        message (str): Message to display before countdown
+    """
+    if seconds >= 1:
+        # 秒级倒计时
+        for i in range(int(seconds), 0, -1):
+            sys.stdout.write(f"\r{message}{i} 秒...")
+            sys.stdout.flush()
+            time.sleep(1)
+        # 处理小数部分
+        remaining = seconds - int(seconds)
+        if remaining > 0:
+            time.sleep(remaining)
+    else:
+        # 毫秒级倒计时（< 1秒）
+        ms = int(seconds * 1000)
+        sys.stdout.write(f"\r{message}{ms} 毫秒...")
         sys.stdout.flush()
-        time.sleep(1)
+        time.sleep(seconds)
+
     sys.stdout.write(f"\r{message}开始！    \n")
     sys.stdout.flush()
 
@@ -122,13 +141,29 @@ def save_audio(audio_data, filepath, sample_rate=16000):
     scipy.io.wavfile.write(filepath, sample_rate, audio_data)
 
 
-def get_user_choice(prompt, valid_choices):
-    """Get validated user input."""
+def get_user_choice(prompt, valid_choices, default='s'):
+    """
+    Get validated user input with default option.
+
+    Args:
+        prompt: Prompt message to display
+        valid_choices: List of valid input choices
+        default: Default choice when user presses Enter (default: 's')
+
+    Returns:
+        str: User's choice or default
+    """
     while True:
         choice = input(prompt).strip().lower()
+
+        # 如果用户直接回车（空输入），使用默认值
+        if choice == '':
+            return default
+
         if choice in valid_choices:
             return choice
-        print(f"无效输入，请输入 {'/'.join(valid_choices)}")
+
+        print(f"无效输入，请输入 {'/'.join(valid_choices)} 或直接回车（默认: {default}）")
 
 
 def main():
@@ -142,6 +177,12 @@ def main():
 
   # 录制 50 个样本，每个 3 秒，倒计时 5 秒
   python record_samples.py --output_dir ./raw --num_samples 50 --duration 3.0 --countdown 5
+
+  # 快速录制，倒计时 0.5 秒（500 毫秒）
+  python record_samples.py --output_dir ./raw --num_samples 50 --duration 1.5 --countdown 0.5
+
+  # 极速录制，倒计时 0.1 秒（100 毫秒）
+  python record_samples.py --output_dir ./raw --num_samples 100 --duration 1.2 --countdown 0.1
         """
     )
 
@@ -168,9 +209,9 @@ def main():
 
     parser.add_argument(
         "--countdown",
-        type=int,
+        type=float,
         default=3,
-        help="录制前的倒计时（秒，默认: 3）"
+        help="录制前的倒计时（秒，支持小数如 0.5，默认: 3）"
     )
 
     parser.add_argument(
@@ -214,7 +255,8 @@ def main():
     print("  • 保持与麦克风适当距离（20-30cm）")
     print("  • 用不同的音调、语速和音量说唤醒词")
     print("  • 倒计时结束后开始说唤醒词")
-    print("  • 可以在录制过程中选择重录某个样本")
+    print("  • 录制后直接回车即可保存并进入下一个（快速）")
+    print("  • 如需重录输入 r，退出输入 q")
 
     input("\n按 Enter 开始录制...")
 
@@ -245,12 +287,11 @@ def main():
 
         # Preview options
         print(f"\n选项:")
-        print(f"  [s] 保存")
+        print(f"  [s] 保存（直接回车默认）")
         print(f"  [r] 重录")
-        print(f"  [p] 播放试听（暂不支持）")
         print(f"  [q] 退出")
 
-        choice = get_user_choice("\n请选择 (s/r/q): ", ['s', 'r', 'q'])
+        choice = get_user_choice("\n请选择 (s/r/q 或直接回车): ", ['s', 'r', 'q'], default='s')
 
         if choice == 's':
             save_audio(audio_data, filepath, args.sample_rate)

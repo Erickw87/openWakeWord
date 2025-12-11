@@ -20,7 +20,7 @@
 | **record_samples.py** | 交互式录制唤醒词样本 | 麦克风输入 | 原始 WAV 文件 |
 | **trim_silence.py** | 使用 Silero VAD 裁剪静音 | 原始 WAV | 处理后 WAV |
 | **validate_samples.py** | 质量检查和可视化 | 处理后 WAV | 报告和图表 |
-| **merge_datasets.py** | 整合到训练集 | TTS + 录制样本 | 合并数据集 |
+| **merge_datasets.py** | 整合到训练集(可能不适用) | TTS + 录制样本 | 合并数据集 |
 
 ### 为什么需要录制自定义样本？
 
@@ -58,6 +58,14 @@ python examples/record_samples/record_samples.py \
     --num_samples 50 \
     --wake_word erick
 
+# 根目录调整录制参数
+python examples/record_samples/record_samples.py \
+    --output_dir ./my_custom_model/erick/recorded_samples/raw \
+    --num_samples 50 \
+    --duration 1.5 \
+    --countdown 0.01 \
+    --wake_word erick
+
 # 2. 裁剪静音（约 1-2 分钟）
 python trim_silence.py \
     --input_dir ../../my_custom_model/erick/recorded_samples/raw \
@@ -73,16 +81,113 @@ python examples/record_samples/trim_silence.py \
 python validate_samples.py \
     --input_dir ../../my_custom_model/erick/recorded_samples/processed
 
-# 4. 整合到训练集（约 1 分钟）
+# 根目录运行
+python examples/record_samples/validate_samples.py \
+    --input_dir ./my_custom_model/erick/recorded_samples/processed
+
+
+# 4. 整合到训练集（约 1 分钟），可能不适用使用替代方案
 python merge_datasets.py \
     --tts_dir ../../my_custom_model/erick/positive_train \
     --recorded_dir ../../my_custom_model/erick/recorded_samples/processed \
     --weight 5
 
-# 5. 重新训练模型
+# 4.1. 将大部分录制样本（90%）添加到训练集，具体的见下面一段脚本
+
+# 5. 删除旧的特征文件，强制重新生成
+cd /app/my_custom_model/erick
+rm -f positive_features_train.npy
+rm -f positive_features_test.npy
+
+# 6. 重新训练模型
 cd ../..
 ./train.sh
 ```
+
+```bash
+#!/bin/bash
+# 320 个样本随机分配：288 训练 + 32 测试
+
+cd ./processed
+
+# 删除旧的录制样本
+echo "清理旧样本..."
+rm -f ../../positive_train/recorded_*.wav
+rm -f ../../positive_test/recorded_*.wav
+
+# 1. 获取所有文件并随机打乱
+echo "随机打乱样本顺序..."
+ls *.wav | shuf > shuffled_all.txt
+
+# 2. 计算分割点（10% 用于测试）
+total=$(wc -l < shuffled_all.txt)
+test_count=$((total / 10))
+train_count=$((total - test_count))
+
+echo "总样本数: $total"
+echo "训练集样本: $train_count ($(echo "scale=1; $train_count*100/$total" | bc)%)"
+echo "测试集样本: $test_count ($(echo "scale=1; $test_count*100/$total" | bc)%)"
+
+# 3. 分离测试集文件列表（前 10%）
+head -n $test_count shuffled_all.txt > test_files.txt
+
+# 4. 分离训练集文件列表（后 90%）
+tail -n $train_count shuffled_all.txt > train_files.txt
+
+# 5. 处理训练集：每个文件 × 6
+echo ""
+echo "处理训练集样本（× 6）..."
+count=0
+while IFS= read -r file; do
+  count=$((count + 1))
+  for i in {1..6}; do
+    cp "$file" "../../positive_train/recorded_${file%.wav}_w${i}.wav"
+  done
+  if [ $((count % 50)) -eq 0 ]; then
+    echo "  已处理 $count / $train_count 个训练样本..."
+  fi
+done < train_files.txt
+echo "✓ 训练集完成: $count 个样本 × 6 = $((count * 6)) 个文件"
+
+# 6. 处理测试集：每个文件 × 4
+echo ""
+echo "处理测试集样本（× 4）..."
+count=0
+while IFS= read -r file; do
+  count=$((count + 1))
+  for i in {1..4}; do
+    cp "$file" "../../positive_test/recorded_${file%.wav}_t${i}.wav"
+  done
+done < test_files.txt
+echo "✓ 测试集完成: $count 个样本 × 4 = $((count * 4)) 个文件"
+
+# 7. 验证结果
+echo ""
+echo "验证结果..."
+train_total=$(ls ../../positive_train/recorded_*.wav 2>/dev/null | wc -l)
+test_total=$(ls ../../positive_test/recorded_*.wav 2>/dev/null | wc -l)
+
+echo "  训练集录制样本: $train_total (预期: $((train_count * 6)))"
+echo "  测试集录制样本: $test_total (预期: $((test_count * 4)))"
+
+if [ $train_total -eq $((train_count * 6)) ] && [ $test_total -eq $((test_count * 4)) ]; then
+  echo "✓ 验证通过！"
+else
+  echo "⚠️  数量不匹配，请检查！"
+fi
+
+# 8. 清理临时文件
+rm -f shuffled_all.txt train_files.txt test_files.txt
+
+echo ""
+echo "完成！接下来执行："
+echo "  cd ../.."
+echo "  rm -f positive_features_train.npy positive_features_test.npy"
+echo "  cd ../.."
+echo "  ./train.sh"
+
+```
+
 
 ## 详细使用
 
